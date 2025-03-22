@@ -149,10 +149,9 @@ def log_optimized_result(
             f"{camera_log_path}/pinhole/rgb",
             rr.Image(rgb_hw3).compress(jpeg_quality=jpeg_quality),
         )
-        # use depthimage to log confidence to allow for colormap
         rr.log(
             f"{camera_log_path}/pinhole/confidence",
-            rr.DepthImage(conf_hw, colormap=rr.components.Colormap.Turbo),
+            rr.Image(conf_hw),
         )
         if log_depth:
             rr.log(

@@ -13,10 +13,6 @@ def create_blueprint(image_name_list: list[Path], log_path: Path) -> rrb.Bluepri
                 f"- /{log_path}/camera_{i}/pinhole/depth"
                 for i in range(len(image_name_list))
             ],
-            *[
-                f"- /{log_path}/camera_{i}/pinhole/confidence"
-                for i in range(len(image_name_list))
-            ],
         ],
     )
     if len(image_name_list) > 8:

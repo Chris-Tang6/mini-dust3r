@@ -9997,8 +9997,8 @@ packages:
   timestamp: 1733255681319
 - pypi: .
   name: mini-dust3r
-  version: 0.1.3
-  sha256: 6e9e16ffda68a0873befda76ed5b141e44d31eec7e40bafce16a726da9b026ba
+  version: 0.1.4
+  sha256: 09e13a733e79aff2e6d071920acf693653be3f34be6e175367938fef4ddddbb0
   requires_dist:
   - opencv-python>=4.10.0
   - rerun-sdk>=0.17.0
