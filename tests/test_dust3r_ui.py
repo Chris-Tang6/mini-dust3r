@@ -1,7 +1,10 @@
 import base64
+import io
 import json
 import unittest
 from pathlib import Path
+
+import PIL.Image
 
 from mini_dust3r.gradio_ui.dust3r_ui import decode_base64_to_gallery
 from mini_dust3r.gradio_ui.dust3r_ui import extract_gallery_paths
@@ -24,7 +27,11 @@ class DecodeBase64ToGalleryTests(unittest.TestCase):
         self.assertEqual(len(paths), 1)
         written_path = Path(paths[0])
         self.assertTrue(written_path.exists())
-        self.assertEqual(written_path.read_bytes(), _RED_PIXEL_PNG_BYTES)
+        with PIL.Image.open(written_path) as img:
+            self.assertEqual(
+                img.convert("RGB").tobytes(),
+                PIL.Image.open(io.BytesIO(_RED_PIXEL_PNG_BYTES)).convert("RGB").tobytes(),
+            )
 
     def test_decodes_multiple_images_to_multiple_paths(self):
         b64_str = base64.b64encode(_RED_PIXEL_PNG_BYTES).decode("ascii")
@@ -52,6 +59,43 @@ class DecodeBase64ToGalleryTests(unittest.TestCase):
     def test_raises_gradio_error_on_empty_string(self):
         with self.assertRaises(gr.Error):
             decode_base64_to_gallery("")
+
+    def test_decodes_line_wrapped_base64(self):
+        b64_str = base64.b64encode(_RED_PIXEL_PNG_BYTES).decode("ascii")
+        midpoint = len(b64_str) // 2
+        wrapped_b64_str = b64_str[:midpoint] + "\n" + b64_str[midpoint:]
+        json_str = json.dumps([wrapped_b64_str])
+
+        paths = decode_base64_to_gallery(json_str)
+
+        self.assertEqual(len(paths), 1)
+        written_path = Path(paths[0])
+        self.assertTrue(written_path.exists())
+        with PIL.Image.open(written_path) as img:
+            self.assertEqual(img.convert("RGB").tobytes(), PIL.Image.open(io.BytesIO(_RED_PIXEL_PNG_BYTES)).convert("RGB").tobytes())
+
+    def test_raises_gradio_error_on_non_string_element(self):
+        with self.assertRaises(gr.Error):
+            decode_base64_to_gallery(json.dumps([None]))
+
+    def test_reencodes_webp_as_png(self):
+        source_image = PIL.Image.new("RGB", (4, 4), color=(255, 0, 0))
+        buffer = io.BytesIO()
+        try:
+            source_image.save(buffer, format="WEBP")
+        except Exception as e:
+            self.skipTest(f"Pillow build lacks WEBP support: {e}")
+        webp_bytes = buffer.getvalue()
+        b64_str = base64.b64encode(webp_bytes).decode("ascii")
+        json_str = json.dumps([b64_str])
+
+        paths = decode_base64_to_gallery(json_str)
+
+        self.assertEqual(len(paths), 1)
+        written_path = Path(paths[0])
+        self.assertTrue(str(written_path).endswith(".png"))
+        with PIL.Image.open(written_path) as img:
+            self.assertEqual(img.size, source_image.size)
 
 
 class ExtractGalleryPathsTests(unittest.TestCase):

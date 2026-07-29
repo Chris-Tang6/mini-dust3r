@@ -43,7 +43,7 @@ def decode_base64_to_gallery(json_str: str) -> list[str]:
     image bytes with no ``data:image/...;base64,`` prefix.
     """
     try:
-        b64_list: list[str] = json.loads(json_str)
+        b64_list: list = json.loads(json_str)
     except json.JSONDecodeError as e:
         raise gr.Error(f"Invalid image payload: not valid JSON ({e})") from e
 
@@ -52,24 +52,33 @@ def decode_base64_to_gallery(json_str: str) -> list[str]:
 
     image_path_list: list[str] = []
     for b64_str in b64_list:
+        if not isinstance(b64_str, str):
+            raise gr.Error(f"Invalid image payload: expected a string, got {type(b64_str).__name__}")
+
         try:
-            image_bytes = base64.b64decode(b64_str, validate=True)
+            image_bytes = base64.b64decode("".join(b64_str.split()), validate=True)
         except (binascii.Error, ValueError) as e:
             raise gr.Error(f"Invalid image payload: bad base64 data ({e})") from e
 
+        # NOTE: these injected temp files are never cleaned up (no owner in predict()
+        # can tell an injected path from a real Gradio upload); an unbounded WebView
+        # injection session will accumulate temp files in the OS temp directory.
         temp = tempfile.NamedTemporaryFile(prefix="injected_", suffix=".bin", delete=False)
         temp.write(image_bytes)
         temp.close()
 
         try:
             with PIL.Image.open(temp.name) as img:
-                img_format = (img.format or "PNG").lower()
+                # Re-encode as PNG regardless of the original format so the
+                # downstream loader (which only recognizes jpg/jpeg/png/heic)
+                # always picks this file up, even for webp/bmp/gif/etc. input.
+                final_path = f"{temp.name}.png"
+                img.convert("RGB").save(final_path, format="PNG")
         except PIL.UnidentifiedImageError as e:
             os.unlink(temp.name)
             raise gr.Error(f"Invalid image payload: not a decodable image ({e})") from e
 
-        final_path = f"{temp.name}.{img_format}"
-        os.rename(temp.name, final_path)
+        os.unlink(temp.name)
         image_path_list.append(final_path)
 
     return image_path_list
@@ -138,9 +147,8 @@ def cleaup_rrds(pending_cleanup: list) -> None:
 with gr.Blocks() as mini_dust3r_ui:
     pending_cleanup = gr.State([], time_to_live=10, delete_callback=cleaup_rrds)
 
-    hidden_inject = gr.Textbox(visible=False, elem_id="hidden_image_inject")
+    hidden_inject = gr.Textbox(visible="hidden", elem_id="hidden_image_inject")
     gallery = gr.Gallery(
-        label=None,
         show_label=False,
         file_types=["image"],
         interactive=True,
