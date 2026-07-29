@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from mini_dust3r.gradio_ui.dust3r_ui import decode_base64_to_gallery
+from mini_dust3r.gradio_ui.dust3r_ui import extract_gallery_paths
 
 import gradio as gr
 
@@ -51,6 +52,21 @@ class DecodeBase64ToGalleryTests(unittest.TestCase):
     def test_raises_gradio_error_on_empty_string(self):
         with self.assertRaises(gr.Error):
             decode_base64_to_gallery("")
+
+
+class ExtractGalleryPathsTests(unittest.TestCase):
+    def test_extracts_paths_from_tuples(self):
+        gallery_value = [("/tmp/a.png", None), ("/tmp/b.jpg", "caption")]
+
+        result = extract_gallery_paths(gallery_value)
+
+        self.assertEqual(result, ["/tmp/a.png", "/tmp/b.jpg"])
+
+    def test_returns_empty_list_for_none(self):
+        self.assertEqual(extract_gallery_paths(None), [])
+
+    def test_returns_empty_list_for_empty_list(self):
+        self.assertEqual(extract_gallery_paths([]), [])
 
 
 if __name__ == "__main__":

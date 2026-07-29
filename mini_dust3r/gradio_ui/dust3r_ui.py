@@ -75,33 +75,33 @@ def decode_base64_to_gallery(json_str: str) -> list[str]:
     return image_path_list
 
 
+def extract_gallery_paths(
+    gallery_value: list[tuple[str, str | None]] | None,
+) -> list[str]:
+    """Extract file paths from a gr.Gallery value (list of (path, caption) tuples)."""
+    if not gallery_value:
+        return []
+    return [path for path, _caption in gallery_value]
+
+
 if gr.NO_RELOAD:
     DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
     model = AsymmetricCroCo3DStereo.from_pretrained("pablovela5620/dust3r").to(DEVICE)
 
 
 def predict(
-    image_name_list: list[str] | str,
+    gallery_value: list[tuple[str, str | None]] | None,
     pending_cleanup: list[str] = [],
     progress=gr.Progress(track_tqdm=True),
 ) -> str:
-    # check if is list or string and if not raise error
-    if not isinstance(image_name_list, list) and not isinstance(image_name_list, str):
-        raise gr.Error(
-            f"Input must be a list of strings or a string, got: {type(image_name_list)}"
-        )
+    image_name_list: list[str] = extract_gallery_paths(gallery_value)
+    if not image_name_list:
+        raise gr.Error("No images provided, cannot run inference")
 
     temp = tempfile.NamedTemporaryFile(prefix="dust3r_", suffix=".rrd", delete=False)
     pending_cleanup.append(temp.name)
 
     parent_log_path = PurePosixPath("world")
-
-    if isinstance(image_name_list, str):
-        image_name_list = [image_name_list]
-
-    # Extract the parent directory of the images
-    if isinstance(image_name_list, str):
-        image_name_list = [image_name_list]
 
     image_path_list: list[Path] = [Path(image) for image in image_name_list]
     rgb_list: list[UInt8[np.ndarray, "H W 3"]] = load_images_from_dir_or_list(
