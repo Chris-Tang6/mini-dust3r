@@ -200,6 +200,29 @@ def predict(
     return temp.name
 
 
+def inject_and_predict(
+    inject_value: str,
+    gallery_value: list[tuple[str, str | None]] | None,
+    pending_cleanup: list[str] = [],
+    progress=gr.Progress(track_tqdm=True),
+) -> tuple[list[tuple[str, str | None]] | None, str]:
+    """Decode injected base64 images and immediately trigger prediction.
+
+    This ensures the first injection on page load doesn't get lost due to Gallery
+    component initialization delays. Returns updated gallery and prediction result.
+    """
+    if not inject_value:
+        return gallery_value, ""
+
+    updated_gallery = decode_base64_to_gallery(inject_value)
+    result = predict(
+        [(path, None) for path in updated_gallery],
+        pending_cleanup,
+        progress,
+    )
+    return [(path, None) for path in updated_gallery], result
+
+
 if IN_SPACES:
     predict = spaces.GPU(predict)
 
@@ -228,9 +251,9 @@ with gr.Blocks() as mini_dust3r_ui:
             rerun_viewer = Rerun(height="100%", elem_id="dust3r_viewer")
 
     hidden_inject.change(
-        fn=decode_base64_to_gallery,
-        inputs=[hidden_inject],
-        outputs=[gallery],
+        fn=inject_and_predict,
+        inputs=[hidden_inject, gallery, pending_cleanup],
+        outputs=[gallery, rerun_viewer],
     )
     gallery.change(
         fn=predict,
