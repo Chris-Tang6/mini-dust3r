@@ -1,4 +1,4 @@
-from mini_dust3r.gradio_ui.dust3r_ui import mini_dust3r_ui
+from mini_dust3r.gradio_ui.dust3r_ui import DUST3R_LAYOUT_CSS, mini_dust3r_ui
 import gradio as gr
 
 with gr.Blocks() as demo:
@@ -26,4 +26,5 @@ if __name__ == "__main__":
         ssl_certfile=str(cert_path),
         ssl_keyfile=str(key_path),
         ssl_verify=False,
+        css=DUST3R_LAYOUT_CSS,
     )

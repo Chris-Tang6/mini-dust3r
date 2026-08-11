@@ -34,6 +34,71 @@ from mini_dust3r.utils.image import load_images_from_dir_or_list
 
 register_heif_opener()  # noqa
 
+# Landscape: gallery/viewer side-by-side (2:8 width). Portrait: stacked
+# top/bottom (2:8 height), filling the full viewport for embedding in a
+# WebView with no browser chrome around it.
+DUST3R_LAYOUT_CSS = """
+html, body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+}
+.gradio-container {
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+}
+#dust3r_main_row {
+    height: 100vh !important;
+    height: 100dvh !important;
+    width: 100% !important;
+    margin: 0 !important;
+    gap: 0 !important;
+}
+#dust3r_gallery_col, #dust3r_viewer_col {
+    height: 100% !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+}
+#dust3r_gallery, #dust3r_viewer {
+    height: 100% !important;
+    min-height: 0 !important;
+}
+@media (orientation: landscape) {
+    #dust3r_main_row {
+        flex-direction: row !important;
+    }
+    #dust3r_gallery_col, #dust3r_viewer_col {
+        width: auto !important;
+    }
+    #dust3r_gallery_col {
+        flex-grow: 2 !important;
+        flex-basis: 0 !important;
+    }
+    #dust3r_viewer_col {
+        flex-grow: 8 !important;
+        flex-basis: 0 !important;
+    }
+}
+@media (orientation: portrait) {
+    #dust3r_main_row {
+        flex-direction: column !important;
+    }
+    #dust3r_gallery_col, #dust3r_viewer_col {
+        width: 100% !important;
+    }
+    #dust3r_gallery_col {
+        flex-grow: 2 !important;
+        flex-basis: 0 !important;
+    }
+    #dust3r_viewer_col {
+        flex-grow: 8 !important;
+        flex-basis: 0 !important;
+    }
+}
+"""
+
 
 def decode_base64_to_gallery(json_str: str) -> list[str]:
     """Decode a JSON array of raw base64 image strings into temp file paths.
@@ -148,14 +213,19 @@ with gr.Blocks() as mini_dust3r_ui:
     pending_cleanup = gr.State([], time_to_live=10, delete_callback=cleaup_rrds)
 
     hidden_inject = gr.Textbox(visible="hidden", elem_id="hidden_image_inject")
-    gallery = gr.Gallery(
-        show_label=False,
-        file_types=["image"],
-        interactive=True,
-        height=300,
-        columns=4,
-    )
-    rerun_viewer = Rerun(height=550)
+
+    with gr.Row(elem_id="dust3r_main_row"):
+        with gr.Column(scale=2, elem_id="dust3r_gallery_col"):
+            gallery = gr.Gallery(
+                show_label=False,
+                file_types=["image"],
+                interactive=True,
+                columns=2,
+                height="100%",
+                elem_id="dust3r_gallery",
+            )
+        with gr.Column(scale=8, elem_id="dust3r_viewer_col"):
+            rerun_viewer = Rerun(height="100%", elem_id="dust3r_viewer")
 
     hidden_inject.change(
         fn=decode_base64_to_gallery,
