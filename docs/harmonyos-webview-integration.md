@@ -67,6 +67,73 @@ function injectImagesAndTriggerReconstruction(
 3. **图片来源转 base64**：鸿蒙侧从相机/相册拿到的图片（`PixelMap` 或文件），需要先编码为纯 base64 字符串（不加 data URI 前缀）再传入。
 4. **多图一次性注入**：多视角重建时，把所有图的 base64 都放进同一个数组一次性注入，不要分多次注入——多次注入会分别触发多次独立的单批推理，而不是合并成一次多图重建。
 
+## 性能优化：鸿蒙端二次进度指示
+
+后端进度条反映的是模型推理阶段（约 0-80%），但 Rerun 组件的加载和渲染还需要额外时间。为了提升用户体验，鸿蒙端应在以下两个阶段分别显示进度：
+
+1. **第一阶段（0-100%）**：后端推理 + 序列化，由后端进度条驱动
+2. **第二阶段（100%+）**：Rerun 组件的加载和渲染，由前端 `RERUN_READY` 信号驱动
+
+### 改进的鸿蒙侧代码
+
+```ts
+function injectImagesAndWaitForVisualization(
+  webviewController: webview.WebviewController,
+  base64ImageList: string[],
+  onReady: () => void
+) {
+  // 监听前端的 RERUN_READY 信号
+  webviewController.registerJsEventReceiver('messageReceiver', (data) => {
+    const msg = JSON.parse(data);
+    if (msg.type === 'RERUN_READY') {
+      console.log('Rerun visualization ready');
+      onReady();  // 隐藏加载动画，显示结果
+    }
+  });
+
+  // 注入图片并触发推理
+  const payload = JSON.stringify(base64ImageList);
+  const script = `
+    (function() {
+      const textarea = document.querySelector('#hidden_image_inject textarea');
+      if (!textarea) {
+        console.error('hidden_image_inject textarea not found');
+        return false;
+      }
+      textarea.value = ${JSON.stringify(payload)};
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })();
+  `;
+  webviewController.runJavaScript(script, (error, result) => {
+    if (error) {
+      console.error('inject script failed: ' + JSON.stringify(error));
+    }
+  });
+}
+```
+
+### 用法
+
+```ts
+// 调用时显示进度动画
+showProgressBar("Processing images...");
+
+injectImagesAndWaitForVisualization(
+  webviewController,
+  base64ImageList,
+  () => {
+    hideProgressBar();
+    showVisualization();  // 现在 Rerun 已完全加载
+  }
+);
+```
+
+这样鸿蒙用户会看到：
+- 后端进度条从 0→100%（推理 + 序列化）
+- 然后看到"正在加载 3D 可视化..."
+- 最后 Rerun 组件完全渲染并显示
+
 ## 手动验证（无鸿蒙环境时）
 
 可以在浏览器 DevTools Console 里模拟注入行为，验证链路是否工作：
