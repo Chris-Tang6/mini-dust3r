@@ -189,14 +189,21 @@ def predict(
         batch_size=1,
     )
 
+    progress(0.75, desc="Building 3D geometry...")
     blueprint: rrb.Blueprint = create_blueprint(image_path_list, parent_log_path)
 
     # Use global RecordingStream instead of thread_local to avoid data loss on Windows
     rr.init("dust3r_rrd", default_enabled=True)
     rr.send_blueprint(blueprint)
     rr.set_time("sequence", sequence=0)
+
+    progress(0.85, desc="Logging camera & depth data...")
     log_optimized_result(optimized_results, parent_log_path, jpeg_quality=80)
+
+    progress(0.95, desc="Serializing 3D scene...")
     rr.save(temp.name, default_blueprint=blueprint)
+
+    progress(1.0, desc="Complete!")
     return temp.name
 
 
@@ -249,6 +256,24 @@ with gr.Blocks() as mini_dust3r_ui:
             )
         with gr.Column(scale=8, elem_id="dust3r_viewer_col"):
             rerun_viewer = Rerun(height="100%", elem_id="dust3r_viewer")
+
+    # JavaScript callback to notify HarmonyOS when Rerun finishes rendering
+    mini_dust3r_ui.load(
+        fn=None,
+        js="""
+        function() {
+            const observer = new MutationObserver(() => {
+                const rerunViewer = document.querySelector('#dust3r_viewer iframe');
+                if (rerunViewer && rerunViewer.offsetHeight > 0) {
+                    window.parent.postMessage({type: 'RERUN_READY'}, '*');
+                    observer.disconnect();
+                }
+            });
+            observer.observe(document.body, {childList: true, subtree: true});
+            return [];
+        }
+        """
+    )
 
     hidden_inject.change(
         fn=inject_and_predict,
